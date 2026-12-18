@@ -1,0 +1,15 @@
+version: 0.2
+
+phases:
+  install:
+    runtime-versions:
+      java: corretto21 # Usa o OpenJDK 21 da AWS (Amazon Corretto)
+  build:
+    commands:
+      - echo Building the Game Platform App...
+      - mvn clean package # Ou ./gradlew build
+artifacts:
+  files:
+    - target/*.jar # Substitua pelo caminho do seu arquivo gerado
+    - appspec.yml
+    - scripts/**

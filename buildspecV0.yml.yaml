@@ -1,0 +1,25 @@
+version: 0.2
+
+phases:
+  install:
+    runtime-versions:
+      java: corretto21  # Garante o uso do JDK 21 da AWS
+  pre_build:
+    commands:
+      - echo Verificando ambiente de build...
+      - java -version
+      - mvn -version # Se usar Maven (ou gradle --version se usar Gradle)
+  build:
+    commands:
+      - echo Iniciando o build da plataforma de games...
+      - mvn clean package -DskipTests # Compila e gera o .jar (pulando testes para acelerar, remova se tiver testes configurados)
+  post_build:
+    commands:
+      - echo Build finalizado com sucesso em $(date)
+
+artifacts:
+  files:
+    - target/*.jar       # Pega o JAR gerado (ajuste se for build/libs/ se usar Gradle)
+    - appspec.yml        # Obrigatório levar o appspec para a próxima fase (Deploy)
+    - scripts/**/* # Leva todos os scripts de automação que vamos criar
+  discard-paths: no

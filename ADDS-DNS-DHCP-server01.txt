@@ -1,0 +1,23 @@
+# ==========================================
+# 1. CONFIGURAÇÃO DE REDE DO DOMAIN CONTROLLER
+# ==========================================
+$Interface = Get-NetAdapter | Where-Object {$_.Status -eq "Up"} | Select-Object -First 1
+New-NetIPAddress -InterfaceIndex $Interface.InterfaceIndex -IPAddress "192.168.10.10" -PrefixLength 24 -DefaultGateway "192.168.10.1"
+Set-DnsClientServerAddress -InterfaceIndex $Interface.InterfaceIndex -ServerAddresses ("127.0.0.1")
+
+# ==========================================
+# 2. INSTALAÇÃO E CRIAÇÃO DA FLORESTA ADDS + DNS
+# ==========================================
+Install-WindowsFeature -Name AD-Domain-Services -IncludeManagementTools
+
+# Define a senha de restauração do AD (Safe Mode)
+$SafePassword = ConvertTo-SecureString "SenhaSeguraDeRecuperacao123!" -AsPlainText -Force
+
+# Cria a Nova Floresta e o Domínio Principal (A árvore e o controlador nascem aqui)
+Install-ADDSForest `
+    -DomainName "gamewiki.local" `
+    -SafeModeAdministratorPassword $SafePassword `
+    -InstallDns:$true `
+    -Force:$true
+
+# [NOTA: O servidor irá reiniciar automaticamente após o comando acima]

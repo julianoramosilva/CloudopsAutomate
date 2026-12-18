@@ -1,0 +1,107 @@
+# ==========================================
+# 1. DECLARAÇÃO DE VARIÁVEIS DINÂMICAS (PADRÃO REQUISITADO)
+# ==========================================
+# Como você vai "chamar as funções:
+# terraform apply -var="TFState=running" -auto-approve
+# terraform apply -var="TFState=stopped" -auto-approve
+# terraform apply -var="TFInstanceCount=0" -auto-approve
+
+variable "TFSystem" {
+  type        = string
+  description = "ID da AMI (Sistema Operacional) ex: ami-0c101f26f147fa7fd para AWS Linux 2026"
+  default     = "ami-0c101f26f147fa7fd" 
+}
+
+variable "TFProcessor" {
+  type        = string
+  description = "Tipo/Família da instância AWS (que define CPU e memória por tabela). Ex: t3.micro, t3.small, t3.medium"
+  default     = "t3.micro"
+}
+
+# Nota de Arquiteto: Na AWS, você não escolhe "Memória RAM" isolada em gigabytes no EC2. 
+# A RAM é atrelada ao tipo de instância (TFProcessor). Criamos esta variável para documentar/validar o plano.
+variable "TFMemory" {
+  type        = string
+  description = "Capacidade de memória desejada apenas para fins de tag/documentação (Ex: 1GB, 4GB)"
+  default     = "1GB"
+}
+
+variable "TFNetwork" {
+  type = object({
+    subnet_id           = string
+    security_group_ids  = list(string)
+    associate_public_ip = bool
+  })
+  description = "Configurações dinâmicas de rede agrupadas"
+  default = {
+    subnet_id           = ""
+    security_group_ids  = []
+    associate_public_ip = true
+  }
+}
+
+# ==========================================
+# CONTROLE DE ESTADO DO CICLO DE VIDA (START / PAUSE / TERMINATE)
+# ==========================================
+
+variable "TFState" {
+  type        = string
+  description = "Gerencia o estado da máquina. Valores aceitos: 'running' (Start/Play) ou 'stopped' (Pause)"
+  default     = "running"
+
+  validation {
+    condition     = contains(["running", "stopped"], var.TFState)
+    error_message = "O estado de controle TFState deve ser estritamente 'running' ou 'stopped'."
+  }
+}
+
+variable "TFInstanceCount" {
+  type        = number
+  description = "Controle de Encerramento. Defina como 1 para Ativa e 0 para Destruir/Encerrar por completo a máquina."
+  default     = 1
+}
+
+# ==========================================
+# 2. DEFINIÇÃO DO PROVEDOR E RECURSOS DE NUVEM
+# ==========================================
+
+provider "aws" {
+  region = "us-east-1" # Altere para a sua região padrão
+}
+
+resource "aws_instance" "game_server_dinamico" {
+  # Controle de Encerramento (Se for 0, a AWS deleta a máquina por completo)
+  count = var.TFInstanceCount
+
+  ami           = var.TFSystem
+  instance_type = var.TFProcessor
+  
+  # Controle de Start / Pause (Altera o comportamento em tempo de execução)
+  instance_state = var.TFState
+
+  # Configurações dinâmicas de rede injetadas pelo objeto TFNetwork
+  subnet_id                   = var.TFNetwork.subnet_id != "" ? var.TFNetwork.subnet_id : null
+  vpc_security_group_ids      = length(var.TFNetwork.security_group_ids) > 0 ? var.TFNetwork.security_group_ids : null
+  associate_public_ip_address = var.TFNetwork.associate_public_ip
+
+  tags = {
+    Name        = "game-server-devops"
+    Environment = "DevOps-Dynamic"
+    RamMemory   = var.TFMemory
+    ManagedBy   = "Terraform"
+  }
+}
+
+# ==========================================
+# 3. OUTPUTS (RETORNO DE INFORMAÇÕES APÓS EXECUÇÃO)
+# ==========================================
+
+output "server_public_ip" {
+  value       = length(aws_instance.game_server_dinamico) > 0 ? aws_instance.game_server_dinamico[0].public_ip : "Máquina Encerrada/Inexistente"
+  description = "IP Público do servidor para acesso SSH ou conexão da API"
+}
+
+output "current_status" {
+  value       = var.TFInstanceCount == 0 ? "TERMINATED" : var.TFState
+  description = "Status atual informado do servidor"
+}

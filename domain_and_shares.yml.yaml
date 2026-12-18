@@ -1,0 +1,81 @@
+---
+- name: "LAB DEVOPS: Integração com ADDS/OpenDirectory e Compartilhamentos de Rede"
+  hosts: all
+  become: yes # Executa como root/sudo no servidor
+  
+  # 1. VARIÁVEIS DINÂMICAS DO PROJETO
+  vars:
+    # Dados de Conexão com o Domínio (ADDS)
+    ad_domain: "gamewiki.local"
+    ad_user: "administrator"
+    ad_password: "SuaSenhaSeguraAqui123" # Em produção, use Ansible Vault para criptografar!
+    
+    # Grupos do AD que mapeiam o RBAC (Acesso aos Servidores)
+    allowed_groups:
+      - "DevOps_Admins"
+      - "Game_Developers"
+
+    # Mapeamento de Compartilhamentos de Rede (Storage Centralizado)
+    network_shares:
+      - { src: "//nas.gamewiki.local/dev-assets", mount_point: "/mnt/game_assets", fstype: "cifs" }
+      - { src: "//nas.gamewiki.local/logs-central", mount_point: "/var/log/game_app_shared", fstype: "cifs" }
+
+  # 2. TAREFAS DE EXECUÇÃO
+  tasks:
+    - name: "1. Instalar pacotes necessários para integração de Domínio e Redes"
+      dnf: # Gerenciador de pacotes padrão do AWS Linux / RHEL
+        name:
+          - realmd
+          - sssd
+          - oddjob
+          - oddjob-mkhomedir
+          - samba-common-tools
+          - cifs-utils # Permite montar compartilhamentos de rede Windows/Samba
+        state: present
+
+    - name: "2. Verificar se o servidor já está no Domínio"
+      command: id administrator@{{ ad_domain }}
+      register: ad_status
+      failed_when: false
+      changed_when: false
+
+    - name: "3. Ingressar o Servidor no ADDS/OpenDirectory (Se ainda não estiver)"
+      shell: echo "{{ ad_password }}" | realm join --user={{ ad_user }} {{ ad_domain }}
+      when: ad_status.rc != 0
+      no_log: true # Esconde a senha dos logs do Ansible por segurança
+
+    - name: "4. Configurar SSSD para criar pastas Home automaticamente para usuários do AD"
+      authselect:
+        select_profile: sssd
+        features:
+          - with-mkhomedir
+      notify: Restart SSSD
+
+    - name: "5. RBAC: Restringir acesso SSH apenas aos Grupos Permitidos"
+      realm:
+        domain: "{{ ad_domain }}"
+        allow_groups: "{{ allowed_groups }}"
+      
+    - name: "6. Garantir que os pontos de montagem dos compartilhamentos existam"
+      file:
+        path: "{{ item.mount_point }}"
+        state: directory
+        mode: '0775'
+      loop: "{{ network_shares }}"
+
+    - name: "7. Montar Compartilhamentos e configurar o /etc/fstab (Persistente pós-reboot)"
+      mount:
+        path: "{{ item.mount_point }}"
+        src: "{{ item.src }}"
+        fstype: "{{ item.fstype }}"
+        # Opções de montagem passam credenciais e garantem permissões baseadas em IDs multiusuário
+        opts: "username={{ ad_user }},password={{ ad_password }},iocharset=utf8,multiuser"
+        state: mounted
+      loop: "{{ network_shares }}"
+
+  # 3. GATILHOS DE REINICIALIZAÇÃO de SERVIÇOS
+  handlers:
+    - name: Restart SSSD
+      service:
+        name: sssd
+        state: restarted

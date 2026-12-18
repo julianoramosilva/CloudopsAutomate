@@ -1,0 +1,31 @@
+# ==========================================
+# 1. CONFIGURAÇÃO DE IP FIXO DO SERVIDOR 2
+# ==========================================
+$Interface = Get-NetAdapter | Where-Object {$_.Status -eq "Up"} | Select-Object -First 1
+New-NetIPAddress -InterfaceIndex $Interface.InterfaceIndex -IPAddress "192.168.10.20" -PrefixLength 24 -DefaultGateway "192.168.10.1"
+Set-DnsClientServerAddress -InterfaceIndex $Interface.InterfaceIndex -ServerAddresses ("192.168.10.10")
+
+# ==========================================
+# 2. INSTALAÇÃO DO ADCS (CERTIFICADOS) E IIS (WEB)
+# ==========================================
+Install-WindowsFeature -Name ADCS-Cert-Authority -IncludeManagementTools
+Install-WindowsFeature -Name Web-Server, Web-Mgmt-Tools # Instala o IIS para expor serviços web
+
+# ==========================================
+# 3. CONFIGURAÇÃO DA AUTORIDADE DE CERTIFICAÇÃO (CA)
+# ==========================================
+# Configura o ADCS como uma CA Corporativa Raiz (Enterprise Root CA) integrada ao AD
+Install-AdcsCertificationAuthority -CAType EnterpriseRootCA -CryptoProviderName "RSA#Microsoft Software Key Storage Provider" -KeyLength 2048 -HashAlgorithmName SHA256 -Force
+
+# ==========================================
+# 4. CRIANDO UM WEBSITE SEGURO (HTTPS/SSL) NO IIS
+# ==========================================
+# Solicita um certificado digital para este próprio servidor web à nossa nova CA interna
+$Cert = New-ExchangeCertificate -GenerateRequest -SubjectName "CN=api.gamewiki.local" -KeySize 2048
+
+# Cria uma página web simples de teste
+New-Item -Path "C:\inetpub\wwwroot\index.html" -ItemType File -Value "<h1>Game API - Ambiente Seguro e Certificado!</h1>" -Force
+
+# Vincula o IIS à porta segura 443 usando o certificado gerado automaticamente pela CA
+# (Em ambientes de produção reais, você usaria o módulo WebAdministration para automatizar o IIS binding)
+Write-Output "Serviço de Certificados e Servidor Web IIS configurados com Sucesso!"
