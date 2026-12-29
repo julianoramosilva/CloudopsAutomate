@@ -1,0 +1,18 @@
+# 3. INSTALAÇÃO E CONFIGURAÇÃO DO DHCP
+Install-WindowsFeature -Name DHCP -IncludeManagementTools
+netsh dhcp add securitygroups
+Restart-Service dhcpserver
+
+# Cria o escopo IP para as máquinas da rede (Games/Devs)
+Add-DhcpServerv4Scope -Name "Escopo-Principal" -StartRange 192.168.10.100 -EndRange 192.168.10.200 -SubnetMask 255.255.255.0
+Set-DhcpServerv4OptionValue -DnsServer "192.168.10.10" -Router "192.168.10.1"
+
+# 4. CRIAÇÃO DE GRUPOS (RBAC) E USUÁRIOS DE TESTE
+New-ADOrganizationalUnit -Name "GameCompany" -Path "DC=gamewiki,DC=local"
+New-ADGroup -Name "DevOps_Admins" -GroupScope Global -GroupCategory Security -Path "OU=GameCompany,DC=gamewiki,DC=local"
+New-ADGroup -Name "Game_Developers" -GroupScope Global -GroupCategory Security -Path "OU=GameCompany,DC=gamewiki,DC=local"
+
+# Criando um usuário e jogando no grupo do AD
+$UserPass = ConvertTo-SecureString "DevOpsPass2026!" -AsPlainText -Force
+New-ADUser -Name "Joao DevOps" -SamAccountName "joao.devops" -UserPrincipalName "joao.devops@gamewiki.local" -AccountPassword $UserPass -Enabled $true -Path "OU=GameCompany,DC=gamewiki,DC=local"
+Add-ADGroupMember -Identity "DevOps_Admins" -Members "joao.devops"
