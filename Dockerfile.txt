@@ -1,0 +1,23 @@
+# Estágio 1: Build da aplicação usando a imagem oficial do Amazon Corretto 21
+FROM amazoncorretto:21 AS build
+WORKDIR /app
+
+# Copia os arquivos de configuração do Maven/Gradle e baixa as dependências
+COPY pom.xml .
+COPY src ./src
+
+# Executa o build (se usar Gradle, mude para ./gradlew bootJar)
+RUN ./mvnw clean package -DskipTests
+
+# Estágio 2: Imagem final de execução (Apenas o JRE, muito mais leve)
+FROM amazoncorretto:21-alpine
+WORKDIR /app
+
+# Copia apenas o arquivo .jar gerado no estágio anterior
+COPY --from=build /app/target/*.jar app.jar
+
+# Expõe a porta que a sua API escuta (ex: 8080)
+EXPOSE 8080
+
+# Comando para rodar a aplicação
+ENTRYPOINT ["java", "-jar", "app.jar"]
